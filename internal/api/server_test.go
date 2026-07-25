@@ -159,3 +159,64 @@ func TestCreateReadingValidatesDeviceID(t *testing.T) {
 		})
 	}
 }
+
+func TestCreateReadingRejectsInvalidJSON(t *testing.T) {
+	tests := []struct {
+		name        string
+		requestBody string
+	}{
+		{
+			name:        "empty request body",
+			requestBody: "",
+		},
+		{
+			name:        "incomplete JSON object",
+			requestBody: `{"device_id":`,
+		},
+		{
+			name:        "missing comma between fields",
+			requestBody: `{"device_id":"123" "temperature_c":72.5}`,
+		},
+		{
+			name:        "invalid JSON value",
+			requestBody: `{"device_id": invalid}`,
+		},
+	}
+
+	server := NewServer(nil)
+	handler := server.Routes()
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			request := httptest.NewRequest(
+				http.MethodPost,
+				"/readings",
+				strings.NewReader(tt.requestBody),
+			)
+			request.Header.Set("Content-Type", "application/json")
+
+			response := httptest.NewRecorder()
+
+			handler.ServeHTTP(response, request)
+
+			if response.Code != http.StatusBadRequest {
+				t.Fatalf(
+					"expected status %d, got %d",
+					http.StatusBadRequest,
+					response.Code,
+				)
+			}
+
+			expectedBody := "Invalid request body\n"
+			actualBody := response.Body.String()
+
+			if actualBody != expectedBody {
+				t.Errorf(
+					"expected body %q, got %q",
+					expectedBody,
+					actualBody,
+				)
+			}
+		})
+	}
+}
