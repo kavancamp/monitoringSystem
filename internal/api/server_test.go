@@ -76,44 +76,86 @@ func TestReadingsRejectsGetRequest(t *testing.T) {
 	}
 }
 
-func TestCreateReadingRequiresDeviceID(t *testing.T) {
+func TestCreateReadingValidatesDeviceID(t *testing.T) {
+	tests := []struct {
+		name           string
+		requestBody    string
+		expectedStatus int
+		expectedBody   string
+	}{
+		{
+			name: "missing device ID",
+			requestBody: `{
+				"temperature_c": 72.5,
+				"pressure_kpa": 101.3,
+				"rpm": 1450,
+				"vibration": 1.2
+			}`,
+			expectedStatus: http.StatusBadRequest,
+			expectedBody:   "device_id is required\n",
+		},
+		{
+			name: "empty device ID",
+			requestBody: `{
+				"device_id": "",
+				"temperature_c": 72.5
+			}`,
+			expectedStatus: http.StatusBadRequest,
+			expectedBody:   "device_id is required\n",
+		},
+		{
+			name: "whitespace-only device ID",
+			requestBody: `{
+				"device_id": "   ",
+				"temperature_c": 72.5
+			}`,
+			expectedStatus: http.StatusBadRequest,
+			expectedBody:   "device_id is required\n",
+		},
+		{
+			name: "invalid device ID format",
+			requestBody: `{
+				"device_id": "not-a-uuid",
+				"temperature_c": 72.5
+			}`,
+			expectedStatus: http.StatusBadRequest,
+			expectedBody:   "Invalid device_id format\n",
+		},
+	}
+
 	server := NewServer(nil)
 	handler := server.Routes()
 
-	requestBody := `{
-		"temperature_c": 72.5,
-		"pressure_kpa": 101.3,
-		"rpm": 1450,
-		"vibration": 1.2
-	}`
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			request := httptest.NewRequest(
+				http.MethodPost,
+				"/readings",
+				strings.NewReader(tt.requestBody),
+			)
+			request.Header.Set("Content-Type", "application/json")
 
-	request := httptest.NewRequest(
-		http.MethodPost,
-		"/readings",
-		strings.NewReader(requestBody),
-	)
-	request.Header.Set("Content-Type", "application/json")
+			response := httptest.NewRecorder()
 
-	response := httptest.NewRecorder()
+			handler.ServeHTTP(response, request)
 
-	handler.ServeHTTP(response, request)
+			if response.Code != tt.expectedStatus {
+				t.Fatalf(
+					"expected status %d, got %d",
+					tt.expectedStatus,
+					response.Code,
+				)
+			}
 
-	if response.Code != http.StatusBadRequest {
-		t.Fatalf(
-			"expected status %d, got %d",
-			http.StatusBadRequest,
-			response.Code,
-		)
-	}
+			actualBody := response.Body.String()
 
-	expectedBody := "device_id is required\n"
-	actualBody := response.Body.String()
-
-	if actualBody != expectedBody {
-		t.Errorf(
-			"expected body %q, got %q",
-			expectedBody,
-			actualBody,
-		)
+			if actualBody != tt.expectedBody {
+				t.Errorf(
+					"expected body %q, got %q",
+					tt.expectedBody,
+					actualBody,
+				)
+			}
+		})
 	}
 }
