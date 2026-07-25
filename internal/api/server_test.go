@@ -220,3 +220,62 @@ func TestCreateReadingRejectsInvalidJSON(t *testing.T) {
 		})
 	}
 }
+
+func TestDevicesEndpointRejectsUnsupportedMethods(t *testing.T) {
+	tests := []struct {
+		name   string
+		method string
+		path   string
+	}{
+		{
+			name:   "PUT devices",
+			method: http.MethodPut,
+			path:   "/devices",
+		},
+		{
+			name:   "DELETE devices",
+			method: http.MethodDelete,
+			path:   "/devices",
+		},
+		{
+			name:   "PATCH devices",
+			method: http.MethodPatch,
+			path:   "/devices",
+		},
+		{
+			name:   "POST device by ID",
+			method: http.MethodPost,
+			path:   "/devices/123",
+		},
+		{
+			name:   "DELETE device by ID",
+			method: http.MethodDelete,
+			path:   "/devices/123",
+		},
+	}
+
+	server := NewServer(nil)
+	handler := server.Routes()
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest(
+				tt.method,
+				tt.path,
+				nil,
+			)
+
+			rec := httptest.NewRecorder()
+
+			handler.ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusMethodNotAllowed {
+				t.Fatalf(
+					"expected %d, got %d",
+					http.StatusMethodNotAllowed,
+					rec.Code,
+				)
+			}
+		})
+	}
+}
